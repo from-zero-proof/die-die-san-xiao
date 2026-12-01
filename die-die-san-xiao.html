@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>疊疊三消</title>
+    <style>
+      button, [role="button"] { min-height: 2.75rem; }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      :root {
+        color-scheme: light dark;
+        --page-bg: #e8e3d5;
+        --felt: #17604a;
+        --felt-deep: #0e4a38;
+        --felt-edge: #0a3829;
+        --ink: #22302a;
+        --ink-soft: #5c6a63;
+        --tile-face: #fffdf4;
+        --tile-side: #d8cfb4;
+        --tile-side-deep: #b7ab87;
+        --tile-border: #c9bd97;
+        --slot-bg: rgba(0,0,0,.28);
+        --slot-line: rgba(255,255,255,.35);
+        --accent: #e8a020;
+        --accent-ink: #4a3200;
+        --danger: #d64541;
+        --btn-bg: #fffdf4;
+        --btn-ink: #22302a;
+        --panel: #f7f3e7;
+        --shadow: rgba(20, 40, 30, .35);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #101613;
+          --felt: #14503d;
+          --felt-deep: #0b3a2b;
+          --felt-edge: #072a1f;
+          --ink: #eef2ec;
+          --ink-soft: #a9b8ae;
+          --tile-face: #f7f2df;
+          --tile-side: #c6b98f;
+          --tile-side-deep: #9d8f66;
+          --tile-border: #a89a6f;
+          --slot-bg: rgba(0,0,0,.4);
+          --accent: #f0ad2e;
+          --btn-bg: #f7f2df;
+          --btn-ink: #22302a;
+          --panel: #1c2621;
+          --shadow: rgba(0,0,0,.5);
+        }
+      }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 100dvh;
+        overflow-x: hidden;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 30rem;
+        padding: .6rem .75rem calc(.8rem + env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        gap: .55rem;
+        flex: 1;
+      }
+
+      /* ── 狀態列 ─────────────────────────────── */
+      .status {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+      }
+      .level-badge {
+        background: var(--ink);
+        color: var(--page-bg);
+        font-weight: 800;
+        font-size: .95rem;
+        padding: .42rem .7rem;
+        border-radius: .55rem;
+        white-space: nowrap;
+        letter-spacing: .02em;
+      }
+      @media (prefers-color-scheme: dark) {
+        .level-badge { background: #eef2ec; color: #16211b; }
+      }
+      .progress {
+        flex: 1;
+        height: .65rem;
+        background: rgba(120,120,110,.28);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .progress > i {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        border-radius: 999px;
+        transition: width .35s ease;
+      }
+      .remain {
+        font-size: .9rem;
+        font-weight: 700;
+        color: var(--ink-soft);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .howto {
+        margin: 0;
+        font-size: .86rem;
+        line-height: 1.5;
+        color: var(--ink-soft);
+      }
+      .howto b { color: var(--ink); }
+
+      /* ── 牌桌 ─────────────────────────────── */
+      .table {
+        position: relative;
+        z-index: 0; /* 建立獨立堆疊層：牌的 z-index 只在牌桌內部比較，不會蓋過結算彈窗 */
+        width: 100%;
+        aspect-ratio: 7 / 7.9;
+        max-height: 56dvh;
+        margin-inline: auto;
+        background:
+          radial-gradient(120% 90% at 50% 30%, var(--felt) 0%, var(--felt-deep) 78%, var(--felt-edge) 100%);
+        border-radius: 1.1rem;
+        box-shadow: inset 0 0 0 3px rgba(255,255,255,.08), inset 0 -18px 34px rgba(0,0,0,.28), 0 10px 26px var(--shadow);
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .tile {
+        position: absolute;
+        border: none;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform .16s ease, filter .2s ease, opacity .2s ease;
+        will-change: transform;
+      }
+      .tile .face {
+        pointer-events: none;
+        position: absolute;
+        inset: 0 0 9% 0;
+        background: linear-gradient(160deg, #ffffff 0%, var(--tile-face) 55%, #f1e9d2 100%);
+        border: 1.5px solid var(--tile-border);
+        border-radius: 14% / 12%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(1.35rem, 8.4vw, 2.15rem);
+        line-height: 1;
+        box-shadow:
+          0 5px 0 var(--tile-side),
+          0 9px 0 var(--tile-side-deep),
+          0 14px 16px rgba(0,0,0,.35);
+      }
+      .tile:not(.blocked):active { transform: scale(.93); }
+      .tile.blocked { cursor: default; }
+      .tile.blocked .face {
+        filter: brightness(.6) saturate(.45);
+        box-shadow:
+          0 5px 0 #6f6a58,
+          0 9px 0 #55523f,
+          0 12px 12px rgba(0,0,0,.3);
+      }
+      .tile.hint .face {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+        animation: hintPulse .55s ease-in-out infinite alternate;
+      }
+      @keyframes hintPulse {
+        from { transform: translateY(0); }
+        to   { transform: translateY(-7%); }
+      }
+      .tile.leaving { transition: transform .22s ease, opacity .22s ease; transform: scale(.4); opacity: 0; }
+      @media (prefers-reduced-motion: reduce) {
+        .tile.hint .face { animation: none; }
+        .tile, .tile.leaving, .progress > i { transition: none; }
+      }
+
+      /* ── 收集槽 ─────────────────────────────── */
+      .tray-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: .85rem;
+        font-weight: 700;
+        color: var(--ink-soft);
+        padding: 0 .15rem;
+      }
+      .tray-label .warn { color: var(--danger); }
+      .tray {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: .35rem;
+        background: var(--felt-deep);
+        border-radius: .9rem;
+        padding: .45rem;
+        box-shadow: inset 0 2px 10px rgba(0,0,0,.4), 0 6px 16px var(--shadow);
+      }
+      .slot {
+        aspect-ratio: .86;
+        background: var(--slot-bg);
+        border: 1.5px dashed var(--slot-line);
+        border-radius: .55rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(1.3rem, 7.4vw, 1.9rem);
+        line-height: 1;
+      }
+      .slot.filled {
+        background: linear-gradient(160deg, #ffffff, var(--tile-face) 60%, #f1e9d2);
+        border: 1.5px solid var(--tile-border);
+        border-style: solid;
+        box-shadow: 0 3px 0 var(--tile-side), 0 5px 8px rgba(0,0,0,.3);
+        animation: slotIn .18s ease;
+      }
+      .slot.matching { animation: matchPop .32s ease forwards; }
+      @keyframes slotIn { from { transform: scale(.5); } to { transform: scale(1); } }
+      @keyframes matchPop {
+        0% { transform: scale(1); }
+        40% { transform: scale(1.28); }
+        100% { transform: scale(.2); opacity: 0; }
+      }
+      .tray.danger { animation: trayShake .3s ease; }
+      @keyframes trayShake {
+        0%,100% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        75% { transform: translateX(5px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .slot.filled, .slot.matching, .tray.danger { animation: none; }
+      }
+
+      /* ── 道具列 ─────────────────────────────── */
+      .tools {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: .45rem;
+      }
+      .tool {
+        border: 1.5px solid var(--tile-border);
+        background: var(--btn-bg);
+        color: var(--btn-ink);
+        border-radius: .7rem;
+        font-family: inherit;
+        font-size: .92rem;
+        font-weight: 700;
+        padding: .5rem .2rem;
+        cursor: pointer;
+        box-shadow: 0 3px 0 var(--tile-side-deep);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: .1rem;
+        line-height: 1.25;
+      }
+      .tool .ic { font-size: 1.15rem; line-height: 1; }
+      .tool:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--tile-side-deep); }
+      .tool:disabled { opacity: .38; cursor: default; transform: none; }
+
+      .msg {
+        min-height: 1.4rem;
+        text-align: center;
+        font-size: .92rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .msg.pop { animation: msgPop .3s ease; }
+      @keyframes msgPop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .msg.pop { animation: none; } }
+
+      /* ── 結算彈窗 ─────────────────────────────── */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 22, 17, .62);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 1.2rem;
+        z-index: 1000; /* 必須高於牌桌內所有牌的 z-index，結算畫面才不會被牌蓋住 */
+      }
+      .overlay.show { display: flex; }
+      .card {
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 1.1rem;
+        padding: 1.5rem 1.4rem 1.3rem;
+        max-width: 21rem;
+        width: 100%;
+        text-align: center;
+        box-shadow: 0 22px 50px rgba(0,0,0,.45);
+      }
+      .card .big { font-size: 2.6rem; line-height: 1.1; }
+      .card h2 { margin: .45rem 0 .3rem; font-size: 1.45rem; }
+      .card p { margin: 0 0 1.1rem; color: var(--ink-soft); font-size: .95rem; line-height: 1.55; }
+      .card .row { display: flex; gap: .55rem; }
+      .card button {
+        flex: 1;
+        border: none;
+        border-radius: .7rem;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 800;
+        padding: .65rem .4rem;
+        cursor: pointer;
+      }
+      .card .primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 3px 0 #b57c14; }
+      .card .ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--ink-soft); }
+      .burst {
+        position: fixed;
+        pointer-events: none;
+        font-size: 1.3rem;
+        z-index: 60;
+        transition: transform .65s ease-out, opacity .65s ease-out;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="status">
+        <span class="level-badge" id="levelBadge">第 1 關</span>
+        <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+        <span class="remain" id="remainText">剩 0 張</span>
+      </div>
+
+      <p class="howto">點<b>最上面、沒被壓住</b>的牌（被壓住的會變暗），牌會進下面的收集槽；<b>三張一樣自動消掉</b>。槽有 7 格，塞滿還沒消就輸了。</p>
+
+      <div class="table" id="table" aria-label="牌面"></div>
+
+      <div>
+        <div class="tray-label"><span>收集槽</span><span id="trayHint">三張相同就會消除</span></div>
+        <div class="tray" id="tray"></div>
+      </div>
+
+      <div class="msg" id="msg" aria-live="polite"></div>
+
+      <div class="tools">
+        <button class="tool" id="undoBtn" type="button"><span class="ic">↩️</span>撤回</button>
+        <button class="tool" id="shuffleBtn" type="button"><span class="ic">🔀</span>洗牌</button>
+        <button class="tool" id="hintBtn" type="button"><span class="ic">💡</span>提示</button>
+        <button class="tool" id="restartBtn" type="button"><span class="ic">🔄</span>重開</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <div class="big" id="ovEmoji">🎉</div>
+        <h2 id="ovTitle">過關！</h2>
+        <p id="ovText"></p>
+        <div class="row">
+          <button class="ghost" id="ovRetry" type="button">再玩一次</button>
+          <button class="primary" id="ovNext" type="button">下一關</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var TYPES = [
+          { e: "🍎", n: "蘋果" }, { e: "🍊", n: "橘子" }, { e: "🍇", n: "葡萄" },
+          { e: "🍓", n: "草莓" }, { e: "🍑", n: "桃子" }, { e: "🍉", n: "西瓜" },
+          { e: "🥝", n: "奇異果" }, { e: "🍍", n: "鳳梨" }, { e: "🍒", n: "櫻桃" },
+          { e: "🍋", n: "檸檬" }, { e: "🍌", n: "香蕉" }, { e: "🥭", n: "芒果" },
+          { e: "🍐", n: "梨子" }, { e: "🫐", n: "藍莓" }, { e: "🍈", n: "哈密瓜" }
+        ];
+        var TRAY_SIZE = 7;
+        var GRID_W = 7, GRID_H = 7.9;      // 牌桌座標（單位＝一張牌寬）
+        var TILE_W = 1.18, TILE_H = 1.42;  // 牌的寬高（同單位）
+
+        var tableEl = document.getElementById("table");
+        var trayEl = document.getElementById("tray");
+        var msgEl = document.getElementById("msg");
+        var levelBadge = document.getElementById("levelBadge");
+        var remainText = document.getElementById("remainText");
+        var progressBar = document.getElementById("progressBar");
+        var trayHint = document.getElementById("trayHint");
+        var overlay = document.getElementById("overlay");
+        var undoBtn = document.getElementById("undoBtn");
+        var shuffleBtn = document.getElementById("shuffleBtn");
+        var hintBtn = document.getElementById("hintBtn");
+
+        var level = 1;
+        var tiles = [];      // {id, type, x, y, layer, el, gone}
+        var tray = [];       // type indices, in display order
+        var totalTiles = 0;
+        var clearedTiles = 0;
+        var history = [];    // snapshots for undo
+        var busy = false;
+        var audioCtx = null;
+
+        /* ── 音效（點按才啟動，iOS 才不會靜音）── */
+        function beep(freq, dur, type, vol, when) {
+          try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === "suspended") audioCtx.resume();
+            var t = audioCtx.currentTime + (when || 0);
+            var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = type || "sine"; o.frequency.value = freq;
+            g.gain.setValueAtTime(vol || 0.12, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(t); o.stop(t + dur);
+          } catch (e) { /* 沒有音效也能玩 */ }
+        }
+        function sndPick()  { beep(660, 0.09, "triangle", 0.10); }
+        function sndMatch() { beep(523, 0.12, "triangle", 0.12); beep(659, 0.12, "triangle", 0.12, 0.07); beep(784, 0.18, "triangle", 0.13, 0.14); }
+        function sndWin()   { [523, 659, 784, 1047].forEach(function (f, i) { beep(f, 0.22, "triangle", 0.12, i * 0.11); }); }
+        function sndLose()  { beep(330, 0.25, "sawtooth", 0.07); beep(220, 0.4, "sawtooth", 0.07, 0.16); }
+        function vibrate(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
+
+        function shuffleArr(a) {
+          for (var i = a.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = a[i]; a[i] = a[j]; a[j] = t;
+          }
+          return a;
+        }
+
+        /* ── 產生一關 ───────────────────────────
+           牌數一律是 3 的倍數；位置分層疊放，
+           上層用半格錯位，保證會互相壓住。      */
+        function genSlots(count) {
+          var slots = [], seen = {};
+          function add(x, y, layer) {
+            var k = x.toFixed(1) + "," + y.toFixed(1) + "," + layer;
+            if (seen[k]) return;
+            seen[k] = 1;
+            slots.push({ x: x, y: y, layer: layer });
+          }
+          var layers = level >= 3 ? 5 : 4;
+          // 每層分配固定比例，保證一定有牌疊在上面
+          var shares = layers === 5 ? [0.34, 0.26, 0.18, 0.12, 0.10] : [0.38, 0.28, 0.19, 0.15];
+          var perLayer = shares.map(function (s) { return Math.round(count * s); });
+          var diff = count - perLayer.reduce(function (a, b) { return a + b; }, 0);
+          perLayer[0] += diff;
+          for (var L = 0; L < layers; L++) {
+            var off = (L % 2) * 0.5;
+            var cells = [];
+            for (var gx = 0; gx < 6; gx++)
+              for (var gy = 0; gy < 6; gy++)
+                cells.push([0.3 + gx * 0.98 + off * 0.55, 0.25 + gy * 1.04 + off * 0.5]);
+            shuffleArr(cells);
+            for (var c = 0; c < perLayer[L] && c < cells.length; c++) add(cells[c][0], cells[c][1], L);
+          }
+          // 中央再疊一小塔，疊牌感更明顯（不計入總數時會被下面的補位/裁切修正）
+          for (var t = 0; t < layers + 2; t++) add(2.9 + (t % 2) * 0.5, 3.1 + Math.floor(t / 2) * 0.55, t);
+          shuffleArr(slots);
+          while (slots.length > count) slots.splice(Math.floor(Math.random() * slots.length), 1);
+          while (slots.length < count) {
+            add(0.35 + Math.random() * 5.4, 0.3 + Math.random() * 6.6, Math.floor(Math.random() * layers));
+          }
+          return slots;
+        }
+
+        function newGame(lv) {
+          level = lv;
+          var groups = Math.min(10 + (lv - 1) * 3, 30);   // 三張一組
+          var count = groups * 3;
+          var typeCount = Math.min(6 + Math.floor((lv - 1) * 1.5), TYPES.length);
+
+          // 牌組：每種至少出現一組，其餘隨機分配
+          var deck = [];
+          var order = shuffleArr(TYPES.map(function (_, i) { return i; })).slice(0, typeCount);
+          for (var g = 0; g < groups; g++) {
+            var tp = g < typeCount ? order[g] : order[Math.floor(Math.random() * typeCount)];
+            deck.push(tp, tp, tp);
+          }
+          shuffleArr(deck);
+
+          var slots = genSlots(count);
+          tiles = slots.map(function (s, i) {
+            return { id: i, type: deck[i], x: s.x, y: s.y, layer: s.layer, gone: false, el: null };
+          });
+          tray = [];
+          totalTiles = count;
+          clearedTiles = 0;
+          history = [];
+          busy = false;
+          overlay.classList.remove("show");
+          levelBadge.textContent = "第 " + lv + " 關";
+          renderAll();
+          setMsg("點最上層的牌開始吧！");
+        }
+
+        /* ── 疊壓判定：同格上方還有牌就是被壓住 ── */
+        function isBlocked(t) {
+          for (var i = 0; i < tiles.length; i++) {
+            var o = tiles[i];
+            if (o.gone || o.id === t.id || o.layer <= t.layer) continue;
+            if (Math.abs(o.x - t.x) < TILE_W * 0.82 && Math.abs(o.y - t.y) < TILE_H * 0.82) return true;
+          }
+          return false;
+        }
+
+        function renderAll() {
+          tableEl.innerHTML = "";
+          tiles.forEach(function (t) {
+            if (t.gone) { t.el = null; return; }
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "tile";
+            b.style.left = (t.x / GRID_W * 100) + "%";
+            b.style.top = (t.y / GRID_H * 100) + "%";
+            b.style.width = (TILE_W / GRID_W * 100) + "%";
+            b.style.aspectRatio = TILE_W + " / " + TILE_H;
+            b.style.zIndex = String(10 + t.layer * 100 + Math.round(t.y * 2));
+            b.setAttribute("aria-label", TYPES[t.type].n);
+            var face = document.createElement("span");
+            face.className = "face";
+            face.textContent = TYPES[t.type].e;
+            b.appendChild(face);
+            b.addEventListener("click", function () { pick(t.id); });
+            t.el = b;
+            tableEl.appendChild(b);
+          });
+          refreshBlocked();
+          renderTray();
+          updateStatus();
+        }
+
+        function refreshBlocked() {
+          tiles.forEach(function (t) {
+            if (t.gone || !t.el) return;
+            var blocked = isBlocked(t);
+            t.el.classList.toggle("blocked", blocked);
+            t.el.setAttribute("aria-disabled", blocked ? "true" : "false");
+          });
+        }
+
+        function renderTray() {
+          trayEl.innerHTML = "";
+          for (var i = 0; i < TRAY_SIZE; i++) {
+            var s = document.createElement("div");
+            s.className = "slot" + (i < tray.length ? " filled" : "");
+            if (i < tray.length) s.textContent = TYPES[tray[i]].e;
+            trayEl.appendChild(s);
+          }
+          var free = TRAY_SIZE - tray.length;
+          trayHint.textContent = free <= 2 ? "只剩 " + free + " 格，小心！" : "三張相同就會消除";
+          trayHint.className = free <= 2 ? "warn" : "";
+        }
+
+        function updateStatus() {
+          var remain = tiles.filter(function (t) { return !t.gone; }).length + tray.length;
+          remainText.textContent = "剩 " + remain + " 張";
+          progressBar.style.width = (totalTiles ? (clearedTiles / totalTiles * 100) : 0) + "%";
+          undoBtn.disabled = history.length === 0 || busy;
+          shuffleBtn.disabled = busy;
+          hintBtn.disabled = busy;
+        }
+
+        function setMsg(text, pop) {
+          msgEl.textContent = text;
+          if (pop) { msgEl.classList.remove("pop"); void msgEl.offsetWidth; msgEl.classList.add("pop"); }
+        }
+
+        function snapshot() {
+          history.push(JSON.stringify({
+            tiles: tiles.map(function (t) { return { id: t.id, type: t.type, x: t.x, y: t.y, layer: t.layer, gone: t.gone }; }),
+            tray: tray.slice(),
+            cleared: clearedTiles
+          }));
+          if (history.length > 60) history.shift();
+        }
+
+        /* ── 點牌 ── */
+        function pick(id) {
+          if (busy) return;
+          var t = null;
+          tiles.forEach(function (x) { if (x.id === id) t = x; });
+          if (!t || t.gone) return;
+          if (isBlocked(t)) {
+            setMsg("這張被壓住了，先清掉上面的牌", true);
+            vibrate(30);
+            return;
+          }
+          snapshot();
+          sndPick();
+          t.gone = true;
+
+          // 收集槽：同圖案排在一起
+          var insertAt = tray.length;
+          for (var i = tray.length - 1; i >= 0; i--) {
+            if (tray[i] === t.type) { insertAt = i + 1; break; }
+          }
+          tray.splice(insertAt, 0, t.type);
+
+          if (t.el) {
+            t.el.classList.add("leaving");
+            var el = t.el;
+            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 200);
+            t.el = null;
+          }
+          refreshBlocked();
+          renderTray();
+          updateStatus();
+
+          // 三張相同 → 消除
+          var same = tray.filter(function (x) { return x === t.type; }).length;
+          if (same >= 3) {
+            busy = true;
+            setTimeout(function () {
+              var slots = trayEl.children;
+              var marked = [];
+              tray.forEach(function (x, i) { if (x === t.type) marked.push(i); });
+              marked.slice(0, 3).forEach(function (i) { if (slots[i]) slots[i].classList.add("matching"); });
+              sndMatch();
+              vibrate(60);
+              burst(t.type);
+              setTimeout(function () {
+                var removed = 0;
+                tray = tray.filter(function (x) {
+                  if (x === t.type && removed < 3) { removed++; return false; }
+                  return true;
+                });
+                clearedTiles += 3;
+                busy = false;
+                renderTray();
+                updateStatus();
+                setMsg("消掉三張" + TYPES[t.type].n + "！", true);
+                checkEnd();
+              }, 300);
+            }, 160);
+          } else {
+            checkEnd();
+          }
+        }
+
+        function burst(type) {
+          var rect = trayEl.getBoundingClientRect();
+          for (var i = 0; i < 8; i++) {
+            var s = document.createElement("span");
+            s.className = "burst";
+            s.textContent = TYPES[type].e;
+            s.style.left = (rect.left + rect.width * (0.25 + Math.random() * 0.5)) + "px";
+            s.style.top = (rect.top - 6) + "px";
+            document.body.appendChild(s);
+            var dx = (Math.random() - 0.5) * 130, dy = -40 - Math.random() * 80;
+            requestAnimationFrame(function (el, dx2, dy2) {
+              el.style.transform = "translate(" + dx2 + "px," + dy2 + "px) scale(1.25) rotate(" + (Math.random() * 50 - 25) + "deg)";
+              el.style.opacity = "0";
+            }.bind(null, s, dx, dy));
+            setTimeout(function (el) { if (el.parentNode) el.parentNode.removeChild(el); }, 720, s);
+          }
+        }
+
+        function checkEnd() {
+          var remainOnBoard = tiles.some(function (t) { return !t.gone; });
+          if (!remainOnBoard && tray.length === 0) {
+            sndWin(); vibrate([60, 60, 120]);
+            showOverlay(true);
+          } else if (tray.length >= TRAY_SIZE) {
+            sndLose(); vibrate(200);
+            trayEl.classList.remove("danger"); void trayEl.offsetWidth; trayEl.classList.add("danger");
+            setTimeout(function () { showOverlay(false); }, 350);
+          }
+        }
+
+        function showOverlay(won) {
+          document.getElementById("ovEmoji").textContent = won ? "🎉" : "🧩";
+          document.getElementById("ovTitle").textContent = won ? "第 " + level + " 關過關！" : "收集槽滿了";
+          document.getElementById("ovText").textContent = won
+            ? "全部牌都消光了，漂亮。下一關牌會更多、疊得更高。"
+            : "差一點點——下次先湊快滿三張的圖案，或用洗牌、撤回救一下。";
+          document.getElementById("ovNext").textContent = won ? "下一關" : "再試一次";
+          overlay.classList.add("show");
+        }
+
+        /* ── 道具 ── */
+        undoBtn.addEventListener("click", function () {
+          if (busy || !history.length) return;
+          var snap = JSON.parse(history.pop());
+          tiles = snap.tiles.map(function (t) {
+            return { id: t.id, type: t.type, x: t.x, y: t.y, layer: t.layer, gone: t.gone, el: null };
+          });
+          tray = snap.tray;
+          clearedTiles = snap.cleared;
+          renderAll();
+          setMsg("已撤回一步", true);
+          sndPick();
+        });
+
+        shuffleBtn.addEventListener("click", function () {
+          if (busy) return;
+          var alive = tiles.filter(function (t) { return !t.gone; });
+          if (alive.length < 2) return;
+          snapshot();
+          var types = shuffleArr(alive.map(function (t) { return t.type; }));
+          alive.forEach(function (t, i) {
+            t.type = types[i];
+            if (t.el) {
+              t.el.querySelector(".face").textContent = TYPES[t.type].e;
+              t.el.setAttribute("aria-label", TYPES[t.type].n);
+            }
+          });
+          setMsg("牌面洗好了，看看有沒有新的組合", true);
+          sndPick();
+        });
+
+        hintBtn.addEventListener("click", function () {
+          if (busy) return;
+          tiles.forEach(function (t) { if (t.el) t.el.classList.remove("hint"); });
+          // 優先：在收集槽裡已經有 2 張的圖案
+          var counts = {};
+          tray.forEach(function (x) { counts[x] = (counts[x] || 0) + 1; });
+          var target = -1;
+          Object.keys(counts).forEach(function (k) { if (counts[k] === 2) target = Number(k); });
+          var candidates = tiles.filter(function (t) { return !t.gone && !isBlocked(t); });
+          if (target < 0) {
+            var byType = {};
+            candidates.forEach(function (t) { (byType[t.type] = byType[t.type] || []).push(t); });
+            var best = 0;
+            Object.keys(byType).forEach(function (k) {
+              if (byType[k].length > best) { best = byType[k].length; target = Number(k); }
+            });
+            if (best === 0) { setMsg("目前沒有可以點的牌，用洗牌試試", true); return; }
+          }
+          var hits = candidates.filter(function (t) { return t.type === target; });
+          if (!hits.length) { setMsg("提示的牌被壓住了，先清上面的", true); return; }
+          hits.slice(0, 3).forEach(function (t) { if (t.el) t.el.classList.add("hint"); });
+          setMsg("試試看：" + TYPES[target].n + "（發亮的那幾張）", true);
+          setTimeout(function () {
+            tiles.forEach(function (t) { if (t.el) t.el.classList.remove("hint"); });
+          }, 2600);
+        });
+
+        document.getElementById("restartBtn").addEventListener("click", function () { newGame(level); });
+        document.getElementById("ovRetry").addEventListener("click", function () { newGame(level); });
+        document.getElementById("ovNext").addEventListener("click", function () {
+          var won = document.getElementById("ovTitle").textContent.indexOf("過關") >= 0;
+          newGame(won ? level + 1 : level);
+        });
+
+        newGame(1);
+      })();
+    </script>
+  </body>
+</html>
